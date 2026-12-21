@@ -4,17 +4,23 @@ import torch
 from exp.exp_main_finetune import Exp_Main
 import random
 import numpy as np
+import os
+import sys
 import time
+import yaml
 from utils.tools import string_split
 import wandb
+from utils.ext_utils import load_config
 
+sys.path.append(os.path.dirname(os.path.abspath(__file__)) + '/../../')
 
 def main():
     def str2bool(v):
         return str(v).lower() in ('true', '1', 'yes')
     parser = argparse.ArgumentParser(description='Dozerformer')
+    parser.add_argument('--arg_file', type=str, default=None, help='Path to YAML config')
     parser.add_argument('--mode', default='finetune', type=str, help='Name of model to train, options: [pretrain, finetune, Transformer]')
-    parser.add_argument('--data', type=str, required=False, default='Lexington',
+    parser.add_argument('--data', type=str, required=False, default='Ross_noRain',
                         help='name of dataset')
     parser.add_argument('--is_training', type=int, default=1, help='status')
     parser.add_argument('--model', type=str, default='dozerformer_Linear',
@@ -25,9 +31,9 @@ def main():
     # Data parameters
     parser.add_argument('--root_path', type=str, default='./data/datasets/', help='root path of the data file')
     parser.add_argument('--data_path', type=str, default='ETTh1_labeled.csv', help='location of the data file')
-    parser.add_argument('--seq_len', type=int, default=360, help='input sequence length for encoder, look back window')
+    parser.add_argument('--seq_len', type=int, default=1440, help='input sequence length for encoder, look back window')
     parser.add_argument('--label_len', type=int, default=96, help='start token length of Informer decoder')
-    parser.add_argument('--pred_len', type=int, default=72, help='prediction sequence length, horizon')
+    parser.add_argument('--pred_len', type=int, default=288, help='prediction sequence length, horizon')
     parser.add_argument('--features', type=str, default='M', choices=['S', 'M'],
                         help='features S is univariate, M is multivariate')
     parser.add_argument('--num_workers', type=int, default=0, help='data loader num workers')
@@ -45,7 +51,7 @@ def main():
     # Those transformers used this in encoder and decoder as the parameter for conv1d, MLP
     parser.add_argument('--d_ff', type=int, default=32, help='dimension of MLP in transformer')
     parser.add_argument('--output_attention', action='store_true', help='whether to output attention in encoder')
-    parser.add_argument('--patch_size', type=int, default=24, help='patch sizes of hierarchical architecture')
+    parser.add_argument('--patch_size', type=int, default=8, help='patch sizes of hierarchical architecture')
     parser.add_argument('--moving_avg', type=str, default='13, 17', help='window size of moving average')
 
     # CNN parameters
@@ -55,9 +61,10 @@ def main():
     parser.add_argument('--local_window', type=int, default=2, help='The size of local window')
     parser.add_argument('--stride', type=int, default=4, help='The stride interval sparse attention. If set to 24, interval will be 24.')
     parser.add_argument('--rand_rate', type=int, default=0.1, help='The rate of random attention')
-    parser.add_argument('--vary_len', type=int, default=1, help='The start varying length, if 1 input equals output')
 
     # Ablation paprameters
+    parser.add_argument('--vary_len', type=int, default=1, help='The start varying length, if 1 input equals output')
+    parser.add_argument('--attn', type=str, default='dozer', help='model supports different attention mechanism [prob, AutoCorr, FedAttn]')
     parser.add_argument('--factor', type=int, default=1, help='attn factor. Autoformer')
     parser.add_argument('--Fedformer_version', type=str, default='None', help='Fouriers, Wavelets')
 
@@ -77,7 +84,7 @@ def main():
     parser.add_argument('--use_amp', action='store_true', help='use automatic mixed precision training', default=False)
     parser.add_argument('--load_pretrained_model', type=bool, default=False, help='flag for wether load encoder from pretrained model')
 
-    parser.add_argument('--wandb', type=str2bool, default=False,
+    parser.add_argument('--wandb', type=str2bool, default=True,
                         help='flag for whether use wandb')
     parser.add_argument('--abla_type', type=str, default='False', help='ablation study type')
 
@@ -89,9 +96,11 @@ def main():
     parser.add_argument('--cycle', type=int, default=24, help='cycle length')
     parser.add_argument('--norm_type', type=str, default='std', choices=['all', 'ori', 'std'],
                         help='channel selection mode for MTS_npy dataset')
+    parser.add_argument('--dan_norm_type', type=str, default='log-std', choices=['log-std', 'std', 'ori'],
+                        help='normalization mode for Dan watershed datasets')
     parser.add_argument('--merge_to_series', type=str2bool, default=False,
                         help='flatten (N,T,C)->(N*T,C) and use sliding windows for MTS_npy')
-    # Ross_noRain date/sampling split (optional, used when --data Ross_noRain)
+    # Dan watershed date/sampling split options.
     parser.add_argument('--start_point', type=str, default=None, help='start time for training timeline')
     parser.add_argument('--train_point', type=str, default=None, help='end time for training timeline')
     parser.add_argument('--test_start', type=str, default=None, help='start time for test timeline')
@@ -101,20 +110,43 @@ def main():
     parser.add_argument('--train_volume', type=int, default=30000, help='number of sampled train windows')
     parser.add_argument('--val_size', type=int, default=120, help='number of sampled val windows')
     parser.add_argument('--test_stride', type=int, default=16, help='test window stride')
+    parser.add_argument('--rain_data_path', type=str, default=None, help='rain dataset file for Dan watershed loader')
+    parser.add_argument('--watershed', type=int, default=1, help='1: use rain signal, 0: use GMM outlier indicator')
+    parser.add_argument('--oversampling', type=float, default=80, help='Kruskal H threshold for Dan train sampling')
+    parser.add_argument('--event_focus_level', type=int, default=18, help='random acceptance percent when H threshold not met')
+
 
     #fusion
     parser.add_argument('--fusion', type=str, default='SUM', help='[SUM, EIA, ADT]')
     parser.add_argument('--u_size', type=int, default=2, help='u')
     parser.add_argument('--f_version', type=str, default="sk_v2", help='u')
+    parser.add_argument('--anorm_thres', type=float, default=0.5, help='threshold for anomaly score when using outlier detection')
 
     parser.add_argument('--mask', type=str, default='dozer', help='type of sparse mask')
 
-    parser.add_argument('--exp_run', type=str, default='ross_S_alt_v2', help='identifier for experiments')
+    parser.add_argument('--exp_run', type=str, default='saratoga_withrain', help='identifier for experiments')
     parser.add_argument('--patch_thres', type=int, default=1, help='type of sparse mask')
+    parser.add_argument('--notes', type=str, default='', help='notes for the experiment')
 
     args = parser.parse_args()
 
-    if args.data == 'Ross_noRain':
+    if args.arg_file is not None:
+        with open(args.arg_file, "r") as f:
+            yaml_cfg = yaml.safe_load(f)
+
+        for key, value in yaml_cfg.items():
+            if hasattr(args, key):
+                setattr(args, key, value)
+
+    watershed_datasets = {
+        'Ross_noRain', 'Ross', 'SFC400',
+         'Saratoga',
+        'SFC', 'SFC_noRain',
+         'UpperPen', 'UpperPen_noRain',
+    }
+    no_rain_datasets = {'Ross_noRain', 'Saratoga_noRain', 'SFC_noRain', 'UpperPen_noRain'}
+
+    if args.data in watershed_datasets:
         if args.start_point is None:
             args.start_point = '1988-01-01 14:30:00'
         if args.train_point is None:
@@ -123,6 +155,8 @@ def main():
             args.test_start = '2021-09-01 00:30:00'
         if args.test_end is None:
             args.test_end = '2022-05-31 23:30:00'
+    if args.data in no_rain_datasets:
+        args.watershed = 0
 
     # fix the seed for reproducibility, default 2023
     seed = args.seed
@@ -138,6 +172,11 @@ def main():
     args.decoder_embed_dim = args.embed_dim
     args.d_ff = args.embed_dim*args.n_heads if args.d_ff == None else args.d_ff
     args.output_attention = False
+
+    # FedAttn (FourierBlock) parameters - only set when needed
+    if args.attn == 'FedAttn':
+        args.modes = getattr(args, 'modes', 64)
+        args.mode_select = getattr(args, 'mode_select', 'random')
 
     # args.wandb = False
 
@@ -171,7 +210,15 @@ def main():
         'Traffic': {'data': 'STEE/traffic.csv', 'data_dim': 862, 'split': [0.7, 0.1, 0.2]},
         'Exchange': {'data': 'exchange_rate/exchange_rate.csv', 'data_dim': 8, 'split': [0.7, 0.1, 0.2]},
         'Exchange_labeled': {'data': 'exchange_rate/exchange_rate_labeled.csv', 'data_dim': 8, 'split': [0.7, 0.1, 0.2]},
-        'Ross_noRain': {'data': 'watershed/Ross_S_fixed_labeled.csv', 'data_dim': 1, 'split': [0.7, 0.1, 0.2]},
+        'Ross_noRain': {'data': 'watershed/Ross_noRain', 'data_dim': 1, 'split': [0.7, 0.1, 0.2]},
+        'Ross': {'data': 'watershed/Ross_withRain', 'data_dim': 2, 'split': [0.7, 0.1, 0.2]},
+        'Saratoga': {'data': 'watershed/Saratoga_withRain', 'data_dim': 2, 'split': [0.7, 0.1, 0.2]},
+        'Saratoga_noRain': {'data': 'watershed/Saratoga_S_fixed.csv', 'data_dim': 1, 'split': [0.7, 0.1, 0.2]},
+        'SFC': {'data': 'watershed/SFC_withRain', 'data_dim': 2, 'split': [0.7, 0.1, 0.2]},
+        'SFC400': {'data': 'watershed/SFC400', 'data_dim': 2, 'split': [0.7, 0.1, 0.2]},
+        'SFC_noRain': {'data': 'watershed/SFC_S_fixed.csv', 'data_dim': 1, 'split': [0.7, 0.1, 0.2]},
+        'UpperPen': {'data': 'watershed/UpperPen_withRain', 'data_dim': 2, 'split': [0.7, 0.1, 0.2]},
+        'UpperPen_noRain': {'data': 'watershed/UpperPen_S_fixed.csv', 'data_dim': 1, 'split': [0.7, 0.1, 0.2]},
         'Coyote': {'data': 'reservoir/Coyote/in360_out72_ro8', 'data_dim': 1, 'split': [0.7, 0.1, 0.2]},
         'Lexington': {'data': 'reservoir/Lexington/in360_out72_ro8', 'data_dim': 1, 'split': [0.7, 0.1, 0.2]},
     }
@@ -225,21 +272,6 @@ def main():
             torch.cuda.empty_cache()
     else:
         ii = 0
-        # setting = '{}_{}_{}_ft{}_sl{}_ll{}_pl{}_dm{}_nh{}_el{}_dl{}_df{}_eb{}_dt{}_{}_{}'.format(args.model_id,
-        #                                                                                               args.model,
-        #                                                                                               args.data,
-        #                                                                                               args.features,
-        #                                                                                               args.seq_len,
-        #                                                                                               args.label_len,
-        #                                                                                               args.pred_len,
-        #                                                                                               args.d_model,
-        #                                                                                               args.n_heads,
-        #                                                                                               args.e_layers,
-        #                                                                                               args.d_layers,
-        #                                                                                               args.d_ff,
-        #                                                                                               args.embed,
-        #                                                                                               args.distil,
-        #                                                                                               args.des, ii)
         setting = '{}_{}_{}_ft{}_sl{}_ll{}_pl{}_segl{}_dm{}_nh{}_el{}_dl{}_mask_{}'.format(
             args.mode,
             args.model,

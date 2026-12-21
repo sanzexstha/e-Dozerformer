@@ -1,4 +1,12 @@
-from data.data_loader import Dataset_MTS, Dataset_MTS_NPY, Dataset_ETT_hour, Dataset_ETT_minute
+from data.data_loader import (
+    Dataset_MTS,
+    Dataset_MTS_NPY,
+    Dataset_DAN_Watershed,
+    Dataset_Reservoir,
+    Dataset_ETT_hour,
+    Dataset_ETT_minute,
+    Dataset_Ross,
+)
 from torch.utils.data import Dataset, DataLoader
 import torch
 import numpy
@@ -12,9 +20,18 @@ data_dict = {
     'Exchange_labeled': Dataset_MTS,
     'Coyote': Dataset_MTS_NPY,
     'Lexington': Dataset_MTS_NPY,
-    # 'Solar': Dataset_Solar,
-    # 'PEMS': Dataset_PEMS,
-    # 'custom': Dataset_Custom,
+    'Ross_noRain': Dataset_DAN_Watershed,
+    'Ross': Dataset_DAN_Watershed,
+    'Saratoga_S_fixed': Dataset_DAN_Watershed,
+    'UpperPen_S_fixed': Dataset_DAN_Watershed,
+    'Saratoga_noRain': Dataset_DAN_Watershed,
+    'SFC_noRain': Dataset_DAN_Watershed,
+    'UpperPen_noRain': Dataset_DAN_Watershed,
+    'Ross': Dataset_DAN_Watershed,
+    'Saratoga': Dataset_DAN_Watershed,
+    'SFC': Dataset_DAN_Watershed,
+    'SFC400': Dataset_DAN_Watershed,
+    'UpperPen': Dataset_DAN_Watershed,
 }
 
 
@@ -55,23 +72,14 @@ def data_provider(args, flag):
         freq=freq,
         cycle=args.cycle,
     )
-    if Data is Dataset_MTS:
+    if Data is Dataset_DAN_Watershed:
         data_kwargs.update(
-            dataset_name=args.data,
-            start_point=getattr(args, 'start_point', None),
-            train_point=getattr(args, 'train_point', None),
-            test_start=getattr(args, 'test_start', None),
-            test_end=getattr(args, 'test_end', None),
-            train_seed=getattr(args, 'train_seed', None),
-            train_volume=getattr(args, 'train_volume', None),
-            val_seed=getattr(args, 'val_seed', None),
-            val_size=getattr(args, 'val_size', None),
-            test_stride=getattr(args, 'test_stride', 16),
+            dan_norm_type=args.dan_norm_type,
+            anorm_thres=args.anorm_thres,
         )
     elif Data is Dataset_MTS_NPY:
         data_kwargs.update(
             norm_type=getattr(args, 'norm_type', 'std'),
-            merge_to_series=getattr(args, 'merge_to_series', False),
         )
     data_set = Data(**data_kwargs)
     print(flag, len(data_set))

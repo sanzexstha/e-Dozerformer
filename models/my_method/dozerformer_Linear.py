@@ -3,7 +3,7 @@ from torch import nn
 from einops import rearrange
 
 # Implementation from other source code.
-from models.my_method.dozerformer_EncDec import dozerformer_Encoder, dozerformer_Decoder
+from models.my_method.dozerformer_EncDec import dozerformer_Encoder
 
 from models.REVIN import RevIN
 from models.my_method.build_model_util import series_decomp_multi, series_decomp_multi_learnable
@@ -29,6 +29,7 @@ class Model(nn.Module):
         self.fusion = configs.fusion
         # self.d_model = 256
         configs.activation = 'gelu'
+        self.watershed = configs.watershed
 
         self.revin_layer = RevIN(self.in_channel, affine=True, subtract_last=False)
 
@@ -42,6 +43,14 @@ class Model(nn.Module):
                                       kernel_size=(1, 1))
         self.output_layer_1 = nn.Linear(configs.seq_len, configs.pred_len)
         self.trend_model = nn.Linear(configs.seq_len, configs.pred_len)
+        # if self.watershed:
+        #     self.final_proj = nn.Sequential(
+        #         nn.Linear(self.in_channel, self.in_channel * 2),
+        #         nn.GELU(),
+        #         nn.Dropout(0.1),
+        #         nn.Linear(self.in_channel * 2, 1)
+        #     )
+
         if self.fusion == 'EIA':
             self.attention_mlp = nn.Sequential(
                 nn.Linear(self.in_channel * 2, self.in_channel),
@@ -81,12 +90,12 @@ class Model(nn.Module):
         seasonal_predict = self.output_layer_2(seasonal_predict)
         seasonal_predict = rearrange(seasonal_predict, 'b 1 ts_d seq_len -> b seq_len ts_d')
 
-        # Trend
+        # # Trend
         trend_enc = rearrange(trend_enc, 'b seq_len ts_d -> b ts_d seq_len')
         trend_predict = self.trend_model(trend_enc)
         trend_predict = rearrange(trend_predict, 'b ts_d seq_len -> b seq_len ts_d')
 
-        # # Concate Trend and Seasonal
+        # Concate Trend and Seasonal
         if self.fusion == 'EIA':
             fusion_weights = self.attention_mlp(torch.cat([seasonal_predict, trend_predict], dim=-1))
             final_predict = 2 * (fusion_weights * seasonal_predict + (1 - fusion_weights) * trend_predict)
@@ -96,6 +105,10 @@ class Model(nn.Module):
             final_predict = seasonal_predict + trend_predict
 
         # Inverse Revin
-        final_predict = self.revin_layer(final_predict, 'denorm')
+        final_predict = self.revin_layer(final_predict, 'denorm')  # (b, pred_len, 2)
+        if self.watershed:
+            final_predict = final_predict[:, :, 0:1]  # (b, pred_len, 1) — stream only
+        # if self.watershed:
+        #     final_predict = self.final_proj(final_predict)    # (b, pred_len, 1)
         return final_predict
 

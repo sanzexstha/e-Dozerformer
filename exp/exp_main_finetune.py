@@ -1,9 +1,10 @@
+from sympy import false
+
 from data.data_provider import data_provider
 from exp.exp_basic import Exp_Basic
 from models.my_method import dozerformer_Linear, dozerformer
 from utils.tools import EarlyStopping, adjust_learning_rate, visual, process_one_batch
-from utils.metrics import metric
-from utils.scale import StandardNorm, Scale
+from utils.metrics import metric, MAPE, metric_g, truncate_to_dan
 
 import numpy as np
 import torch
@@ -21,7 +22,8 @@ class Exp_Main(Exp_Basic):
     def __init__(self, args):
         super(Exp_Main, self).__init__(args)
         self.args.device = self.device
-        self.norm_type = self.args.norm_type
+        # self.norm_type = self.args.norm_type
+        # self.dan_norm_type = args.dan_norm_type
         if args.load_pretrained_model:
             self._load_pretrain_model()
 
@@ -51,11 +53,14 @@ class Exp_Main(Exp_Basic):
         criterion = nn.L1Loss(reduction='mean') if self.args.loss == 'L1' else nn.MSELoss(reduction='mean')
         return criterion
 
-    def _compute_loss(self, preds, targets):
-        criterion_1 = nn.L1Loss(reduction='mean')
-        criterion_2 = nn.MSELoss(reduction='mean')
-        loss = criterion_1(preds, targets) + criterion_2(preds, targets)
-        return loss
+
+        return loss_high + loss_low + loss_base
+    #
+    # def _compute_loss(self, preds, targets):
+    #     criterion_1 = nn.L1Loss(reduction='mean')
+    #     criterion_2 = nn.MSELoss(reduction='mean')
+    #     loss = criterion_1(preds, targets) + criterion_2(preds, targets)
+    #     return loss
 
     def train(self, setting):
         train_data, train_loader = self._get_data(flag='train')
@@ -158,6 +163,7 @@ class Exp_Main(Exp_Basic):
                 batch_y = batch_y.detach().cpu()
 
                 loss = criterion(outputs, batch_y)
+
                 total_loss.append(loss.detach().item())
         total_loss = np.average(total_loss)
 
@@ -172,7 +178,24 @@ class Exp_Main(Exp_Basic):
 
         preds = []
         trues = []
+        pred_raws = []
+        true_raws = []
+        pred_norms = []
+        true_norms = []
+        reservoir_datasets = {
+            'Coyote', 'Lexington', 'Almaden', 'Stevens_Creek', 'Vasona',
+        }
+
+        watershed_datasets = {
+            'Ross_noRain', 'Ross', 'Ross_S_fixed', 'SFC400',
+            'Saratoga', 'Saratoga_S_fixed', 'Saratoga_noRain',
+            'SFC', 'SFC_S_fixed', 'SFC_noRain',
+            'UpperPen', 'UpperPen_S_fixed', 'UpperPen_noRain',
+            'MTS_npy'
+        }
+
         folder_path = './results/' + setting + '/'
+        ext_path = 'ext_results/'
         if not os.path.exists(folder_path):
             os.makedirs(folder_path)
 
@@ -188,15 +211,22 @@ class Exp_Main(Exp_Basic):
                 outputs = outputs.detach().cpu().numpy()
                 batch_y = batch_y.detach().cpu().numpy()
 
-                # Align with M2FMoE evaluation: compute metrics in original scale.
-                outputs = test_data.inverse_transform(outputs, self.norm_type, 'test', 'predict')
-                batch_y = test_data.inverse_transform(batch_y, self.norm_type, 'test', 'real')
+                # rmse_raw = np.sqrt(np.mean((outputs - batch_y) ** 2))
+                pred_raw = test_data.inverse_transform(outputs)
+                true_raw = test_data.inverse_transform(batch_y)
+                # ← ADD: clip negative predictions (DAN style)
+                if self.args.data in watershed_datasets:
+                    pred_raw = np.clip(pred_raw, 0, None)
 
-                pred = outputs  # outputs.detach().cpu().numpy()  # .squeeze()
-                true = batch_y  # batch_y.detach().cpu().numpy()  # .squeeze()
+                pred = outputs
+                true = batch_y
 
                 preds.append(pred)
                 trues.append(true)
+
+                pred_raws.append(pred_raw)
+                true_raws.append(true_raw)
+
                 if i % 20 == 0:
                     input = batch_x.detach().cpu().numpy()
                     gt = np.concatenate((input[0, :, -1], true[0, :, -1]), axis=0)
@@ -205,6 +235,13 @@ class Exp_Main(Exp_Basic):
 
         preds = np.concatenate(preds, axis=0)
         trues = np.concatenate(trues, axis=0)
+
+        pred_raws = np.concatenate(pred_raws, axis=0)
+        true_raws = np.concatenate(true_raws, axis=0)
+
+        # np.save(ext_path + self.args.data + '/pred_raws.npy', pred_raws)
+        # np.save(ext_path +  self.args.data + '/true_raws.npy', true_raws)
+
         print('test shape:', preds.shape, trues.shape)
 
         # result save
@@ -213,26 +250,36 @@ class Exp_Main(Exp_Basic):
             os.makedirs(folder_path)
 
         mae, mse, rmse, mape, mspe, corr = metric(preds, trues)
-        # Wandb
-        metric_dict = {
-            'mae': mae,
-            'mse': mse,
-            'rmse': rmse,
-            'mape': mape,
-            'mspe': mspe,
-            'corr': corr
-        }
-        wandb.log(metric_dict) if self.args.wandb == True else None
 
-        reservoir_metric_datasets = {
-            'Coyote', 'Lexington', 'Almaden', 'Stevens_Creek', 'Vasona', 'Ross_noRain', 'MTS_npy'
+        metric_dict = {
+            'mae': mae, 'mse': mse, 'rmse': rmse, 'mape': mape,
+            'mspe': mspe, 'corr': corr,
         }
-        show_extended_metrics = self.args.data in reservoir_metric_datasets
+
+        extreme_metric_datasets = reservoir_datasets | watershed_datasets
+        show_extended_metrics = self.args.data in extreme_metric_datasets
 
         if show_extended_metrics:
-            metric_line = 'rmse:{}, mape:{:.3f}'.format(rmse, mape)
+            if self.args.data in watershed_datasets:
+                from utils.metrics_dan import compute_metrics_dan
+                from utils.ext_dan import compute_metrics_same
+                dan_metrics = compute_metrics_dan(pred_raws, true_raws, window_size=self.args.pred_len)
+                # dan_metrics = compute_metrics_same(pred_raws.squeeze(-1))
+                metric_dict = dan_metrics
+                # metric_line = 'rmse_3d:{}, mape:{}'.format(np.array(dan_metrics[0][0]), np.array(dan_metrics[1][0]))
+                metric_line = 'For 3d, rmse:{}, mape:{}, For 4h, rmse:{}, mape:{}'.format(dan_metrics['rmse_3d'], dan_metrics['mape_3d'],
+                                                                                          dan_metrics['rmse_4h'], dan_metrics['mape_4h'])
+            elif self.args.data in reservoir_datasets:
+                from utils.metrics_dan import compute_metrics_reservoir
+
+                reservoir_metrics = compute_metrics_reservoir(pred_raws, true_raws)
+                metric_dict = reservoir_metrics
+                metric_line = 'rmse:{}, mape:{}'.format(reservoir_metrics['rmse'], reservoir_metrics['mape'])
+
         else:
             metric_line = 'mse:{}, mae:{}'.format(mse, mae)
+
+        wandb.log(metric_dict) if self.args.wandb == True else None
 
         print(metric_line)
         f = open("result.txt", 'a')

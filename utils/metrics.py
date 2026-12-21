@@ -1,7 +1,5 @@
 import numpy as np
 import torch
-from sklearn.metrics import mean_absolute_percentage_error
-
 
 def RSE(pred, true):
     return np.sqrt(np.sum((true-pred)**2)) / np.sqrt(np.sum((true-true.mean())**2))
@@ -37,6 +35,62 @@ def MAPE(pred, true):
 def MSPE(pred, true):
     return np.mean(np.square((pred - true) / true))
 
+def truncate_to_dan(pred, true, window_size=288):
+    """Truncate to nearest 100 windows (DAN compute_metrics style)"""
+    pred_flat = pred.reshape(-1)
+    true_flat = true.reshape(-1)
+    n_windows = len(pred_flat) // window_size
+    n_use = n_windows - n_windows % 100
+    n_values = n_use * window_size
+    return pred_flat[:n_values], true_flat[:n_values]
+
+def metric_g(name, pre, gt):
+    pre = np.array(pre)
+    gt = np.array(gt)
+    ll = int(len(pre) / 288)
+    mae_all = []  # unused?
+    mse_all = []  # unused?
+    rmse_all = []
+    mape_all = []
+    l2 = []
+    l3 = []
+    lll = []
+    for i in range(ll):
+        mae, mse, rmse, mape = metric(
+            name, pre[i * 288: (i + 1) * 288], gt[i * 288: (i + 1) * 288]
+        )
+        rmse_all.append(rmse)
+        mape_all.append(mape)
+    l2.append(np.around(np.mean(np.array(rmse_all)), 2))
+    l3.append(np.around(np.mean(np.array(mape_all)), 3))
+    lll.append(l2)
+    lll.append(l3)
+    return lll
+
+
+# def metric_g(name, pre, gt):
+#     pre = np.array(pre)
+#     gt = np.array(gt)
+#     ll = int(len(pre) / 288)
+#     mae_all = []  # unused?
+#     mse_all = []  # unused?
+#     rmse_all = []
+#     mape_all = []
+#     l2 = []
+#     l3 = []
+#     lll = []
+#     for i in range(ll):
+#         mae, mse, rmse, mape = metric(
+#             name, pre[i * 288: (i + 1) * 288], gt[i * 288: (i + 1) * 288]
+#         )
+#         rmse_all.append(rmse)
+#         mape_all.append(mape)
+#     l2.append(np.around(np.mean(np.array(rmse_all)), 2))
+#     l3.append(np.around(np.mean(np.array(mape_all)), 3))
+#     lll.append(l2)
+#     lll.append(l3)
+#     return lll
+
 def metric(pred, true):
     mae = MAE(pred, true)
     mse = MSE(pred, true)
@@ -47,17 +101,17 @@ def metric(pred, true):
     corr = Corr(pred, true)
     return mae,mse,rmse,mape,mspe,corr
 
-# def MAPE(v, v_, axis=None):
-#     '''
-#     Mean absolute percentage error.
-#     :param v: np.ndarray or int, ground truth.
-#     :param v_: np.ndarray or int, prediction.
-#     :param axis: axis to do calculation.
-#     :return: int, MAPE averages on all elements of input.
-#     '''
-#     mape = (np.abs(v_ - v) / np.abs(v) + 1e-5).astype(np.float64)
-#     mape = np.where(mape > 5, 0, mape)
-#     return np.mean(mape, axis)
+def MAPE(v, v_, axis=None):
+    '''
+    Mean absolute percentage error.
+    :param v: np.ndarray or int, ground truth.
+    :param v_: np.ndarray or int, prediction.
+    :param axis: axis to do calculation.
+    :return: int, MAPE averages on all elements of input.
+    '''
+    mape = (np.abs(v_ - v) / np.abs(v) + 1e-5).astype(np.float64)
+    mape = np.where(mape > 5, 0, mape)
+    return np.mean(mape, axis)
 
 
 def RMSE(v, v_, axis=None):
@@ -70,13 +124,6 @@ def RMSE(v, v_, axis=None):
     '''
     return np.sqrt(np.mean((v_ - v) ** 2, axis)).astype(np.float64)
 
-# def MAPE(v, v_, axis=None):
-#     return np.mean(np.abs((v_ - v) / (np.abs(v) + 1e-5)), axis)
-
-def MAPE(true, pred):
-    pred = np.squeeze(pred)
-    true = np.squeeze(true)
-    return mean_absolute_percentage_error(np.array(true) + 1, np.array(pred) + 1)
 
 def MAE(v, v_, axis=None):
     '''
