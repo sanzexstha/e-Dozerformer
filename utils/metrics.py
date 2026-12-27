@@ -29,6 +29,36 @@ def MSE(pred, true):
 def RMSE(pred, true):
     return np.sqrt(MSE(pred, true))
 
+def NSE(pred, true):
+    pred = np.asarray(pred)
+    true = np.asarray(true)
+    denominator = np.sum((true - np.mean(true)) ** 2)
+    if denominator == 0:
+        return np.nan
+    return 1 - np.sum((pred - true) ** 2) / denominator
+
+def KGE(pred, true):
+    pred = np.asarray(pred)
+    true = np.asarray(true)
+    true_std = np.std(true)
+    true_mean = np.mean(true)
+    if true_std == 0 or true_mean == 0:
+        return np.nan
+
+    pred_std = np.std(pred)
+    pred_mean = np.mean(pred)
+    if pred_std == 0:
+        correlation = np.nan
+    else:
+        correlation = np.corrcoef(pred.ravel(), true.ravel())[0, 1]
+    variability_ratio = pred_std / true_std
+    bias_ratio = pred_mean / true_mean
+    return 1 - np.sqrt(
+        (correlation - 1) ** 2
+        + (variability_ratio - 1) ** 2
+        + (bias_ratio - 1) ** 2
+    )
+
 def MAPE(pred, true):
     return np.mean(np.abs((pred - true) / true))
 

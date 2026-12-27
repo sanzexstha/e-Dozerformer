@@ -4,7 +4,9 @@ from data.data_provider import data_provider
 from exp.exp_basic import Exp_Basic
 from models.my_method import dozerformer_Linear, dozerformer
 from utils.tools import EarlyStopping, adjust_learning_rate, visual, process_one_batch
-from utils.metrics import metric, MAPE, metric_g, truncate_to_dan
+# from utils.metrics import metric, MAPE, metric_g, truncate_to_dan
+from utils.metrics import metric, MAPE, metric_g, truncate_to_dan, NSE, KGE
+
 
 import numpy as np
 import torch
@@ -195,7 +197,7 @@ class Exp_Main(Exp_Basic):
         }
 
         folder_path = './results/' + setting + '/'
-        ext_path = 'ext_results/'
+        ext_path = f'ext_results/{self.args.data}'
         if not os.path.exists(folder_path):
             os.makedirs(folder_path)
 
@@ -238,9 +240,14 @@ class Exp_Main(Exp_Basic):
 
         pred_raws = np.concatenate(pred_raws, axis=0)
         true_raws = np.concatenate(true_raws, axis=0)
+        #
+        # np.save(ext_path + 'pred_raws.npy', pred_raws)
+        # np.save(ext_path + 'true_raws.npy', true_raws)
 
-        # np.save(ext_path + self.args.data + '/pred_raws.npy', pred_raws)
-        # np.save(ext_path +  self.args.data + '/true_raws.npy', true_raws)
+        ext_path = os.path.join('ext_results', self.args.data, self.args.model)
+        os.makedirs(ext_path, exist_ok=True)
+        np.save(os.path.join(ext_path, f'seed{self.args.seed}_pred_raws.npy'), pred_raws)
+        np.save(os.path.join(ext_path, f'seed{self.args.seed}_true_raws.npy'), true_raws)
 
         print('test shape:', preds.shape, trues.shape)
 
@@ -250,6 +257,8 @@ class Exp_Main(Exp_Basic):
             os.makedirs(folder_path)
 
         mae, mse, rmse, mape, mspe, corr = metric(preds, trues)
+        # nse = NSE(preds, trues)
+        # kge = KGE(preds, trues)
 
         metric_dict = {
             'mae': mae, 'mse': mse, 'rmse': rmse, 'mape': mape,
@@ -290,6 +299,7 @@ class Exp_Main(Exp_Basic):
         f.close()
 
         np.save(folder_path + 'metrics.npy', np.array([mae, mse, rmse, mape, mspe, corr]))
+
         np.save(folder_path + 'pred.npy', preds)
         np.save(folder_path + 'true.npy', trues)
 

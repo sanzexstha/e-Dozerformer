@@ -27,3 +27,5 @@ docs/
 run_all.sh
 
 result.txt
+ext_results/
+logs/

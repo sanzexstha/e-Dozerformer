@@ -18,8 +18,6 @@ def build_dozer(configs, **kwargs):
         output_attention=configs.output_attention
     )
 
-
-
 def build_autocorrelation(configs, **kwargs):
     return AutoCorrelation(
         False, factor=1,

@@ -22,32 +22,129 @@ import warnings
 warnings.filterwarnings('ignore')
 
 
+# class Dataset_MTS(Dataset):
+#     def __init__(self, root_path, data_path='ETTh1.csv', flag='train', size=None, features='M',
+#                  data_split=[0.7, 0.1, 0.2], scale=True, scale_statistic=None, target='OT', timeenc=0, freq='h', cycle=None):
+#         # size [seq_len, label_len, pred_len]
+#         # info
+#         self.in_len = size[0]
+#         self.label_len = size[1]
+#         self.pred_len = size[2]
+#         # init
+#         assert flag in ['train', 'test', 'val']
+#         type_map = {'train': 0, 'val': 1, 'test': 2}
+#         self.set_type = type_map[flag]
+#         self.flag = flag
+#
+#         self.scale = scale
+#         # self.inverse = inverse
+#
+#         self.root_path = root_path
+#         self.data_path = data_path
+#         self.data_split = data_split
+#         self.scale_statistic = scale_statistic
+#         self.__read_data__()
+#
+#     def __read_data__(self):
+#         df_raw = pd.read_csv(os.path.join(self.root_path, self.data_path))
+#         if (self.data_split[0] < 1):
+#             train_num = int(len(df_raw) * self.data_split[0])
+#             test_num = int(len(df_raw) * self.data_split[2])
+#             val_num = len(df_raw) - train_num - test_num
+#         else:
+#             train_num = self.data_split[0]
+#             val_num = self.data_split[1]
+#             test_num = self.data_split[2]
+#         border1s = [0, train_num - self.in_len, train_num + val_num - self.in_len]
+#         border2s = [train_num, train_num + val_num, train_num + val_num + test_num]
+#
+#         border1 = border1s[self.set_type]
+#         border2 = border2s[self.set_type]
+#
+#         cols_data = df_raw.columns[1:]
+#         df_data = df_raw[cols_data]
+#
+#         # assume, first col = timestamp, last col = label
+#         cols_data = df_raw.columns[1:-1]  # all feature columns
+#         col_label = df_raw.columns[-1]  # the label column
+#
+#         df_data = df_raw[cols_data]
+#         df_label = df_raw[[col_label]]
+#
+#         if self.scale:
+#             if self.scale_statistic is None:
+#                 self.scaler = StandardScaler()
+#                 train_data = df_data[border1s[0]:border2s[0]]
+#                 self.scaler.fit(train_data.values)
+#             else:
+#                 self.scaler = StandardScaler(mean=self.scale_statistic['mean'], std=self.scale_statistic['std'])
+#             data = self.scaler.transform(df_data.values)
+#
+#         else:
+#             data = df_data.values
+#         data_label = df_label.values  # raw labels, no scaling
+#
+#         self.data_x = data[border1:border2]
+#         self.data_y = data[border1:border2]
+#         self.data_label = data_label[border1:border2]
+#
+#     def __getitem__(self, index):
+#         s_begin = index
+#         s_end = s_begin + self.in_len
+#         r_begin = s_end - self.label_len
+#         r_end = r_begin + self.label_len + self.pred_len
+#
+#         seq_x = self.data_x[s_begin:s_end]
+#         seq_y = self.data_y[r_begin:r_end]
+#         label_y = self.data_label[s_begin:s_end]  # corresponding labels
+#
+#         seq_x_mark = 6.5
+#         seq_y_mark = 5.3
+#         cycle_index = 6
+#         return seq_x, seq_y, seq_x_mark, seq_y_mark, cycle_index, label_y
+#
+#     def __len__(self):
+#         return len(self.data_x) - self.in_len - self.pred_len + 1
+#
+#     def inverse_transform(self, data):
+#         return self.scaler.inverse_transform(data)
+
 class Dataset_MTS(Dataset):
-    def __init__(self, root_path, data_path='ETTh1.csv', flag='train', size=None, features='M',
-                 data_split=[0.7, 0.1, 0.2], scale=True, scale_statistic=None, target='OT', timeenc=0, freq='h', cycle=None):
-        # size [seq_len, label_len, pred_len]
-        # info
+    def __init__(self, root_path, data_path='ETTh1.csv', flag='train',
+                 size=None, features='M',
+                 data_split=[0.7, 0.1, 0.2],
+                 scale=True, scale_statistic=None,
+                 target='OT', timeenc=0, freq='h', cycle=None):
+
         self.in_len = size[0]
         self.label_len = size[1]
         self.pred_len = size[2]
-        # init
+
         assert flag in ['train', 'test', 'val']
         type_map = {'train': 0, 'val': 1, 'test': 2}
         self.set_type = type_map[flag]
-        self.flag = flag
 
+        self.flag = flag
+        self.features = features
+        self.target = target
         self.scale = scale
-        # self.inverse = inverse
+        self.timeenc = timeenc
+        self.freq = freq
+        self.cycle = cycle
 
         self.root_path = root_path
         self.data_path = data_path
         self.data_split = data_split
         self.scale_statistic = scale_statistic
+
         self.__read_data__()
 
     def __read_data__(self):
-        df_raw = pd.read_csv(os.path.join(self.root_path, self.data_path))
-        if (self.data_split[0] < 1):
+        df_raw = pd.read_csv(
+            os.path.join(self.root_path, self.data_path)
+        )
+
+        if self.data_split[0] < 1:
             train_num = int(len(df_raw) * self.data_split[0])
             test_num = int(len(df_raw) * self.data_split[2])
             val_num = len(df_raw) - train_num - test_num
@@ -55,34 +152,58 @@ class Dataset_MTS(Dataset):
             train_num = self.data_split[0]
             val_num = self.data_split[1]
             test_num = self.data_split[2]
-        border1s = [0, train_num - self.in_len, train_num + val_num - self.in_len]
-        border2s = [train_num, train_num + val_num, train_num + val_num + test_num]
+
+        border1s = [
+            0,
+            train_num - self.in_len,
+            train_num + val_num - self.in_len
+        ]
+
+        border2s = [
+            train_num,
+            train_num + val_num,
+            train_num + val_num + test_num
+        ]
 
         border1 = border1s[self.set_type]
         border2 = border2s[self.set_type]
 
-        cols_data = df_raw.columns[1:]
-        df_data = df_raw[cols_data]
+        # first column = timestamp
+        # last column = label
+        cols_feat = df_raw.columns[1:-1]
+        col_label = df_raw.columns[-1]
 
-        # assume, first col = timestamp, last col = label
-        cols_data = df_raw.columns[1:-1]  # all feature columns
-        col_label = df_raw.columns[-1]  # the label column
-
-        df_data = df_raw[cols_data]
+        df_feat = df_raw[cols_feat]
         df_label = df_raw[[col_label]]
+
+        if self.features in ['M', 'MS']:
+            df_data = df_feat
+
+        elif self.features == 'S':
+            df_data = df_raw[[self.target]]
 
         if self.scale:
             if self.scale_statistic is None:
                 self.scaler = StandardScaler()
-                train_data = df_data[border1s[0]:border2s[0]]
+
+                train_data = df_data[
+                    border1s[0]:border2s[0]
+                ]
+
                 self.scaler.fit(train_data.values)
+
             else:
-                self.scaler = StandardScaler(mean=self.scale_statistic['mean'], std=self.scale_statistic['std'])
+                self.scaler = StandardScaler(
+                    mean=self.scale_statistic['mean'],
+                    std=self.scale_statistic['std']
+                )
+
             data = self.scaler.transform(df_data.values)
 
         else:
             data = df_data.values
-        data_label = df_label.values  # raw labels, no scaling
+
+        data_label = df_label.values
 
         self.data_x = data[border1:border2]
         self.data_y = data[border1:border2]
@@ -91,20 +212,35 @@ class Dataset_MTS(Dataset):
     def __getitem__(self, index):
         s_begin = index
         s_end = s_begin + self.in_len
+
         r_begin = s_end - self.label_len
         r_end = r_begin + self.label_len + self.pred_len
 
         seq_x = self.data_x[s_begin:s_end]
         seq_y = self.data_y[r_begin:r_end]
-        label_y = self.data_label[s_begin:s_end]  # corresponding labels
+
+        label_y = self.data_label[s_begin:s_end]
 
         seq_x_mark = 6.5
         seq_y_mark = 5.3
         cycle_index = 6
-        return seq_x, seq_y, seq_x_mark, seq_y_mark, cycle_index, label_y
+
+        return (
+            seq_x,
+            seq_y,
+            seq_x_mark,
+            seq_y_mark,
+            cycle_index,
+            label_y
+        )
 
     def __len__(self):
-        return len(self.data_x) - self.in_len - self.pred_len + 1
+        return (
+            len(self.data_x)
+            - self.in_len
+            - self.pred_len
+            + 1
+        )
 
     def inverse_transform(self, data):
         return self.scaler.inverse_transform(data)
@@ -603,10 +739,19 @@ class Dataset_DAN_Watershed(Dataset):
         # threshold = np.percentile(self.data_x[:, :, 1:2], self.anorm_thres)
         # self.anomaly = (outlier_score > threshold).astype(int)
         # self.anomaly = self.data_x[:, :, 12:13]
-        # scores = self.data_x[:, :, 1:2]
-        # # threshold = np.percentile(scores, self.anorm_thres)  # top 5% are anomalies
+
+
+        scores = self.data_x[:, :, 1:2]
+        threshold = np.percentile(scores, self.anorm_thres)  # top 5% are anomalies
         # self.anomaly = (scores > self.anorm_thres).astype(int)
-        self.anomaly = (self.data_x[:, :, 1:2] > self.anorm_thres).astype(np.float32)
+        # self.anomaly = (self.data_x[:, :, 1:2] > self.anorm_thres).astype(np.float32)
+        threshold = np.percentile(scores, self.anorm_thres * 100)
+
+        self.anomaly = (scores > threshold).astype(np.float32)
+        # self.anomaly = (scores > threshold).astype(np.float32)
+        # equivalent_percentile = (scores <= self.anorm_thres).mean() * 100
+        # print(f"anorm_thres={self.anorm_thres} is equivalent to np.percentile(scores, {equivalent_percentile:.2f})")
+
 
         # print("anomlay shape", self.anomaly.shape)
         # print(f"flag: {self.flag}")

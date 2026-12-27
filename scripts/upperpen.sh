@@ -23,12 +23,12 @@ moving_avg='13, 17'
 combos=$(python3 -c "
 from itertools import product
 seeds        = [2023]
-masks        = ['dozer']
-attns        = ['AutoCorr']
+masks        = ['dozer_ext_0']
+attns        = ['dozer']
 patch_sizes  = [60]
 patch_thres  = [1]
 pred_lens    = [288]
-anorm_thres  = [0.77]
+anorm_thres  = [0.81]
 for c in product(seeds, masks, attns, patch_sizes, patch_thres, pred_lens, anorm_thres):
     print('|'.join(map(str, c)))
 ")

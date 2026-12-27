@@ -936,7 +936,7 @@ def data_generation(task_name: str, arg_file_path: str = None):
 
     # input and output parameters
     parser.add_argument("--input_len", type=int, default=1440, help="length of input vector")
-    parser.add_argument("--output_len", type=int, default=288, help="length of output vector")
+    parser.add_argument("--output_len", type=int, default=384, help="length of output vector")
 
     # model parameters
     parser.add_argument("--model", type=str, default="Ross_noRain", help="model label")
