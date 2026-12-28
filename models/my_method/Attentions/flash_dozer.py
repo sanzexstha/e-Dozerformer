@@ -68,8 +68,9 @@ class DozerAttention(nn.Module):
         keys    = keys.to(target_dtype)
         values  = values.to(target_dtype)
 
-        # active = attn_mask.to(torch.bool).sum()
-        # flops = 2 * H * active * D
+        # Count active mask entries for analytical FLOP estimation
+        self._last_nnz = attn_mask.to(torch.bool).sum().item()
+        self._last_D = D
 
         attn = flash_sparse_attn_func(
             query=queries,

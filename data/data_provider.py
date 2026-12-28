@@ -16,6 +16,7 @@ data_dict = {
     'ETTh2_labeled': Dataset_ETT_hour,
     'ETTm1_labeled': Dataset_ETT_minute,
     'ETTm2_labeled': Dataset_ETT_minute,
+    'ILI_labeled': Dataset_MTS,
     'Weather_labeled': Dataset_MTS,
     'Exchange_labeled': Dataset_MTS,
     'Coyote': Dataset_MTS_NPY,

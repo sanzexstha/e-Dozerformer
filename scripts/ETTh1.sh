@@ -2,7 +2,7 @@ seeds=(2023)
 
 # All mask types
 #masks=(dozer dozer_ext_only dozer_ext_0 dozer_ext_null dozer_AND_ext extreme_mask)
-masks=(dozer)
+masks=(dozer_ext_0)
 #masks=(dozer_ext_only dozer_ext_0 extreme_mask)
 
 
@@ -11,12 +11,13 @@ lr=5e-5
 model=dozerformer_Linear
 patch_size=24
 
+
 # Dozer attention parameters
 local_window=3
 stride=7
 vary_len=1
 #96 192 336 720
-patches_thes=(1)
+patches_thes=(4)
 for patch_thres in "${patches_thes[@]}"
 do
   for mask in "${masks[@]}"
@@ -27,7 +28,7 @@ do
       echo "Running Seed: $seed | Mask: $mask | patch_thres | $patch_thres"
       echo "================================================================"
 
-      for pred_len in 336
+      for pred_len in 96 192 336 720
       do
         echo "Prediction Length: $pred_len"
 

@@ -4,10 +4,10 @@ seeds=(2023)
 
 # Mask types
 #masks=(dozer dozer_ext_only dozer_ext_0 dozer_ext_null dozer_AND_ext extreme_mask)
-masks=(dozer_v1)
+masks=(dozer_ext_0)
 #masks=(dozer)
 
-patches_thes=(2 3 4 5)
+patches_thes=(2)
 #patches_thes=(2)
 
 lr=1e-4

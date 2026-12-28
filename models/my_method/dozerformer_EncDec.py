@@ -39,8 +39,6 @@ def labels_to_segments(y, patch_size, patch_thres, in_channel=None):
 
     return y_major
 
-
-
 class dozerformer_Encoder(nn.Module):
     def __init__(self, configs, mode):
         super().__init__()

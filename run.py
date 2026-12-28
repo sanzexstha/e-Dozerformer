@@ -202,11 +202,14 @@ def main():
         'ETTm2_labeled': {'data': 'ETT-data/ETTm2_labeled.csv', 'data_dim': 7,
                   'split': [4 * 12 * 30 * 24, 4 * 4 * 30 * 24, 4 * 4 * 30 * 24]},
 
+
         'electricity': {'data': 'electricity/electricity.csv', 'data_dim': 321, 'split': [0.7, 0.1, 0.2]},
         'electricity_labeled': {'data': 'electricity/electricity_labeled.csv', 'data_dim': 321, 'split': [0.7, 0.1, 0.2]},
         'Weather': {'data': 'weather/weather.csv', 'data_dim': 21, 'split': [0.7, 0.1, 0.2]},
         'Weather_labeled': {'data': 'weather/weather_labeled.csv', 'data_dim': 21, 'split': [0.7, 0.1, 0.2]},
         'ILI': {'data': 'national_illness.csv', 'data_dim': 7, 'split': [0.7, 0.1, 0.2]},
+        'ILI_labeled': {'data': 'illness/national_illness_labeled.csv', 'data_dim': 7, 'split': [0.7, 0.1, 0.2]},
+
         'Traffic': {'data': 'STEE/traffic.csv', 'data_dim': 862, 'split': [0.7, 0.1, 0.2]},
         'Exchange': {'data': 'exchange_rate/exchange_rate.csv', 'data_dim': 8, 'split': [0.7, 0.1, 0.2]},
         'Exchange_labeled': {'data': 'exchange_rate/exchange_rate_labeled.csv', 'data_dim': 8, 'split': [0.7, 0.1, 0.2]},
